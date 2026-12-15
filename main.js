@@ -146,14 +146,35 @@ async function loadFieldsData() {
 
 async function loadDifficultyData() {
   try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/difficulty?on_conflict=subject,edition,question_num`, {
-      headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
-    });
-    const rows = await res.json();
-    if (Array.isArray(rows) && rows.length > 0) {
-      difficultyData = rows;
+    let allRows = [];
+    let from = 0;
+    const step = 1000;
+
+    while (true) {
+      const to = from + step - 1;
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/difficulty?select=*&order=id.asc`, {
+        headers: {
+          'apikey': SUPABASE_KEY,
+          'Authorization': `Bearer ${SUPABASE_KEY}`,
+          'Range': `${from}-${to}`
+        }
+      });
+
+      if (!res.ok) throw new Error(`HTTPエラー: ${res.status}`);
+      const rows = await res.json();
+      if (!Array.isArray(rows) || rows.length === 0) break;
+
+      allRows = allRows.concat(rows);
+
+      // 取得件数が1000件未満なら最後のページなのでループ終了
+      if (rows.length < step) break;
+      from += step;
+    }
+
+    if (allRows.length > 0) {
+      difficultyData = allRows;
       difficultyMap = {};
-      rows.forEach(r => {
+      allRows.forEach(r => {
         const id = `${r.edition}-${r.subject}-${r.question_num}`;
         difficultyMap[id] = r.difficulty;
       });
